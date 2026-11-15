@@ -9,8 +9,8 @@
 [![Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.12+-3776AB?style=flat-square&logo=python&logoColor=white)](https://python.org)
 [![MCP](https://img.shields.io/badge/MCP-Protocol-black?style=flat-square)](https://modelcontextprotocol.io)
-[![Tools](https://img.shields.io/badge/Tools-3_Core_%2B_Compat-green?style=flat-square)]()
-[![Tests Passing](https://img.shields.io/badge/Tests-68%2F68_Passed-success?style=flat-square&logo=pytest&logoColor=white)](tests/)
+[![Tools](https://img.shields.io/badge/Tools-4_Core_%2B_Compat-green?style=flat-square)]()
+[![Tests Passing](https://img.shields.io/badge/Tests-81%2F81_Passed-success?style=flat-square&logo=pytest&logoColor=white)](tests/)
 
 </div>
 
@@ -276,6 +276,7 @@ Skill Swarm groups capabilities into a consolidated surface matching AEP's orien
 | **`skill_discover`** | `capabilities`, `discover`, `match`, `search` | Unified discovery router: returns autonomy manifest, matches locally, or queries 5 registries. |
 | **`skill_manage`** | `list`, `info`, `install`, `uninstall`, `update`, `health`, `audit` | Unified lifecycle control plane: inventory, inspection, atomic install, health scoring, and SHA-256 audit. |
 | **`cherry_pick_context`** | _(direct call)_ | Token-efficient extractor of specific markdown sections from SKILL.md. |
+| **`skill_code_mode`** | `code`, `steps`, `select_fields` | Single-turn Code Mode (sandboxed async Python or batch pipeline) with RAM field projection (-75% to -95% tokens). |
 
 ### Backward Compatibility Forwarders
 
@@ -433,6 +434,7 @@ skill-swarm-mcp/
 │   │   ├── topos.py           # SPEC-3: Topos DAG anti-co-dependency guard
 │   │   ├── sandbox.py         # SPEC-4: Linux Landlock LSM in-process sandbox
 │   │   ├── health.py          # SPEC-5: Multidimensional health & security veto
+│   │   ├── code_mode.py       # SPEC-6: Ephemeral Batch & Sandboxed Code Mode (AEP OM-7)
 │   │   ├── installer.py       # Atomic install, symlink, and manifest pipeline
 │   │   ├── scanner.py         # Regex & AST security pattern scanner
 │   │   ├── matcher.py         # BM25F + multi-signal scoring (RapidFuzz)
@@ -455,6 +457,7 @@ skill-swarm-mcp/
 ├── tests/
 │   ├── conftest.py            # Isolated tmp_path test fixture
 │   ├── test_re_sdd_resilience.py  # SPECs 1-5 validation suite
+│   ├── test_code_mode.py      # SPEC-6 Code Mode & Batch validation suite (13 tests)
 │   ├── test_core.py           # Core unit tests (25)
 │   ├── test_e2e_effectiveness.py  # E2E V1 (19 tests)
 │   └── test_e2e_v2.py         # E2E V2 — trust, cache, BM25F (19 tests)

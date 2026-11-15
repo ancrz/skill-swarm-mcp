@@ -15,8 +15,9 @@ This document serves as the canonical specification for all exposed tools, opera
   - [`skill_discover`](#1-skill_discover)
   - [`skill_manage`](#2-skill_manage)
   - [`cherry_pick_context`](#3-cherry_pick_context)
+  - [`skill_code_mode`](#4-skill_code_mode)
 - [Backward Compatibility Forwarders](#backward-compatibility-forwarders)
-- [Resilience Primitives & Security Invariants (SPECs 1–5)](#resilience-primitives--security-invariants-specs-15)
+- [Resilience Primitives & Security Invariants (SPECs 1–6)](#resilience-primitives--security-invariants-specs-16)
 - [Data Models & Schema Specifications](#data-models--schema-specifications)
 - [Configuration & Environment Variables](#configuration--environment-variables)
 - [Gap Analysis & Future Improvements](#gap-analysis--future-improvements)
@@ -36,10 +37,11 @@ Skill Swarm groups tools into a unified 3-tier plane inspired by the **Agent Exe
 flowchart TD
     Client["AI Agent: Claude, agy, Codex, Gemini"] -->|"MCP JSON-RPC Protocol (stdio)"| Dispatcher{"Tool Dispatcher"}
 
-    subgraph CoreSurface["Consolidated 3-Tool Core Surface"]
+    subgraph CoreSurface["Consolidated 4-Tool Core Surface"]
         T1["skill_discover: capabilities, match, search, discover"]
         T2["skill_manage: list, info, install, uninstall, update, health, audit"]
         T3["cherry_pick_context: targeted markdown section extraction"]
+        T4["skill_code_mode: single-turn async Python & batch pipeline + projection"]
     end
 
     subgraph CompatForwarders["Backward Compatibility Forwarders"]
@@ -57,6 +59,7 @@ flowchart TD
     Dispatcher --> T1
     Dispatcher --> T2
     Dispatcher --> T3
+    Dispatcher --> T4
 
     T1 --> EngineMatch["Matcher V2: BM25F + C++ RapidFuzz"]
     T1 --> EngineSearch["Registry Client: 5 Registries"]
@@ -251,6 +254,36 @@ async def cherry_pick_context(
 
 ---
 
+### 4. `skill_code_mode`
+
+Single-turn Code Mode & Ephemeral Batch orchestrator (ported from **AEP Spec OM-7**). Eliminates multi-turn LLM roundtrips and reduces token payloads by 75–95% via in-process execution and server-side RAM dot-path projection.
+
+#### Signature
+```python
+async def skill_code_mode(
+    code: str | None = None,
+    steps: list[dict[str, Any]] | None = None,
+    return_only: str = "last",
+    select_fields: list[str] | None = None,
+    stop_on_error: bool = True,
+    timeout_sec: float = 15.0,
+) -> str
+```
+
+#### Execution Modes
+1. **Sandboxed Async Python (`code`)**:
+   - Exposes in-process bindings: `await discover(...)`, `await manage(...)`, `await cherry_pick(...)`, `json`, `re`, and safe Python builtins.
+   - AST-guarded (`_validate_code_ast`): prohibits `import`, dunder attributes (`__class__`, `__subclasses__`), and unsafe builtins (`open`, `eval`, `exec`, `__import__`).
+2. **Declarative Batch Pipeline (`steps`)**:
+   - Accepts `[{"id": "s1", "tool": "skill_discover"|"skill_manage"|"cherry_pick_context", "params": {...}}]`.
+   - Supports `$prev.<dot_path>` and `$steps.<id>.<dot_path>` variable piping with list index traversal.
+3. **Server-Side RAM Field Projection (`select_fields`)**:
+   - Projects only requested dot-paths in RAM before serialization and reports `token_savings_estimate` (`full_bytes`, `projected_bytes`, `saved_bytes`, `savings_pct`, `turns_saved`).
+
+[↑ Back to top](#top)
+
+---
+
 ## Backward Compatibility Forwarders
 
 For legacy agent workflows and external integrations, all 9 historic tools are preserved as zero-overhead forwarders:
@@ -271,7 +304,7 @@ For legacy agent workflows and external integrations, all 9 historic tools are p
 
 ---
 
-## Resilience Primitives & Security Invariants (SPECs 1–5)
+## Resilience Primitives & Security Invariants (SPECs 1–6)
 
 Ported from **Agent Execution Plane (AEP)** via Reverse Engineering as Software Design Document (RE-as-SDD):
 

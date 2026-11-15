@@ -25,7 +25,8 @@ _INSTRUCTIONS = (
     "FIRST CALL RECOMMENDED: `skill_discover(action='capabilities')` returns an autonomy manifest. "
     "For finding skills: `skill_discover(action='discover', query='...')` checks local skills and falls back to remote registries. "
     "For lifecycle management: `skill_manage(action='list'|'info'|'install'|'uninstall'|'update'|'health'|'audit')`. "
-    "For token-efficient context: `cherry_pick_context(skill_name, sections)` extracts specific markdown sections."
+    "For token-efficient context: `cherry_pick_context(skill_name, sections)` extracts specific markdown sections. "
+    "For single-turn multi-tool orchestration (saves 75-95% tokens): `skill_code_mode(code=..., steps=..., select_fields=[...])`."
 )
 
 mcp = FastMCP("skill-swarm", instructions=_INSTRUCTIONS)
@@ -76,11 +77,13 @@ async def skill_discover(
                 "SPEC-3": "Topos Integrity Circuit Breaker (Anti-co-dependency DAG)",
                 "SPEC-4": "User-space Landlock LSM sandboxing probe (pure ctypes libc.so.6)",
                 "SPEC-5": "Multidimensional skill health and trust scoring (Q, R, E, T, Security Veto)",
+                "SPEC-6": "Ephemeral Batch & Sandboxed Code Mode with RAM Field Projection (AEP Spec OM-7)",
             },
             "tools": {
                 "skill_discover": "Orientation, capabilities manifest, local matching, remote search",
                 "skill_manage": "Lifecycle control plane (list, info, install, uninstall, update, health, audit)",
                 "cherry_pick_context": "Extract targeted markdown sections to minimize token usage",
+                "skill_code_mode": "Single-turn Code Mode (sandboxed async Python or declarative batch steps) + field projection",
             },
             "registries": ["Skills.sh", "MCP Registry", "Smithery", "Glama.ai", "GitHub"],
         }
@@ -199,6 +202,80 @@ async def cherry_pick_context(skill_name: str, sections: list[str]) -> str:
     """Extract specific sections from an installed skill markdown without loading full context."""
     from skill_swarm.tools.cherry_pick import cherry_pick_context as _pick
     return json.dumps(_pick(skill_name=skill_name, sections=sections), indent=2)
+
+
+# ==============================================================================
+# CORE TOOL 4: skill_code_mode (Ephemeral Batch & Sandboxed Code Mode - OM-7)
+# ==============================================================================
+@mcp.tool()
+async def skill_code_mode(
+    code: str | None = None,
+    steps: list[dict[str, Any]] | None = None,
+    return_only: str = "last",
+    select_fields: list[str] | None = None,
+    stop_on_error: bool = True,
+    timeout_sec: float = 15.0,
+) -> str:
+    """[CODE MODE / SINGLE-TURN ORCHESTRATION] Execute multi-tool workflows in 1 MCP call (AEP Spec OM-7).
+
+    Eliminates multi-turn LLM roundtrips and slashes token payloads by 75-95% using:
+      1. Sandboxed Async Python (`code`):
+         Direct in-process bindings:
+           - `await discover(query, action='discover', scope='all', limit=5)`
+           - `await manage(action, name=None, source=None, agents='claude,agy,codex', agent_filter='all')`
+           - `await cherry_pick(skill_name, sections)`
+         Assign final payload to `result = ...` (or `return ...`). Imports and unsafe builtins are AST-blocked.
+      2. Declarative Batch Pipeline (`steps`):
+         List of `{"id": "s1", "tool": "skill_discover"|"skill_manage"|"cherry_pick_context", "params": {...}}`.
+         Supports `$prev.<dot_path>` and `$steps.<id>.<dot_path>` variable piping.
+      3. Server-Side RAM Field Projection (`select_fields`):
+         Dot-path filtering (e.g. `["status", "output.version", "results.0.name"]`) returning `token_savings_estimate`.
+
+    Args:
+        code: Async Python snippet to execute in restricted sandbox (mutually exclusive with steps).
+        steps: Declarative step list for batch pipeline execution.
+        return_only: Batch return mode: 'last' (default), 'summary', or 'all'.
+        select_fields: Optional dot-paths to project in RAM before serialization.
+        stop_on_error: Abort batch execution on first step failure (default True).
+        timeout_sec: Max execution timeout for Code Mode (0.5..60.0s, default 15.0s).
+    """
+    from skill_swarm.core.code_mode import execute_batch, execute_code_mode
+
+    registry = {
+        "skill_discover": skill_discover,
+        "skill_manage": skill_manage,
+        "cherry_pick_context": cherry_pick_context,
+    }
+
+    if code is not None and steps is not None:
+        return json.dumps({
+            "status": "PARAM_ERROR",
+            "error": "Provide either 'code' OR 'steps', not both.",
+        }, indent=2)
+
+    if code is not None:
+        res = await execute_code_mode(
+            code=code,
+            tool_registry=registry,
+            select_fields=select_fields,
+            timeout_sec=timeout_sec,
+        )
+        return json.dumps(res, indent=2, default=str)
+
+    if steps is not None:
+        res = await execute_batch(
+            steps=steps,
+            tool_registry=registry,
+            return_only=return_only,
+            select_fields=select_fields,
+            stop_on_error=stop_on_error,
+        )
+        return json.dumps(res, indent=2, default=str)
+
+    return json.dumps({
+        "status": "PARAM_ERROR",
+        "error": "Either 'code' (Python snippet) or 'steps' (batch pipeline) must be provided.",
+    }, indent=2)
 
 
 # ==============================================================================
